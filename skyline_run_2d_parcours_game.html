@@ -1,0 +1,1319 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>Skyline Run – 2D Parcours Game</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+    <style>
+        * { box-sizing: border-box; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+        html, body {
+            margin: 0; padding: 0; width: 100%; height: 100%;
+            overflow: hidden; background: #0f172a; font-family: 'Inter', sans-serif; color: #f8fafc;
+        }
+        canvas { display: block; width: 100%; height: 100%; }
+        .glass {
+            background: rgba(15, 23, 42, 0.78);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+        }
+        .btn-glow {
+            transition: transform 0.12s ease, box-shadow 0.15s ease, filter 0.15s ease;
+        }
+        .btn-glow:hover { transform: translateY(-2px); filter: brightness(1.08); }
+        .btn-glow:active { transform: translateY(1px) scale(0.97); }
+        .scroll-clean::-webkit-scrollbar { width: 6px; height: 6px; }
+        .scroll-clean::-webkit-scrollbar-track { background: rgba(255,255,255,0.05); border-radius: 99px; }
+        .scroll-clean::-webkit-scrollbar-thumb { background: rgba(56,189,248,0.5); border-radius: 99px; }
+    </style>
+</head>
+<body class="relative w-screen h-screen overflow-hidden bg-slate-950">
+
+    <!-- Spielfeld Canvas -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- HUD (während des Spiels) -->
+    <div id="hud" class="hidden fixed top-0 left-0 right-0 z-20 p-2 sm:p-3 flex items-center justify-between gap-2 pointer-events-none">
+        <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap pointer-events-auto">
+            <div class="glass rounded-xl px-3 py-1.5 text-xs sm:text-sm font-extrabold flex items-center gap-2">
+                <span class="text-sky-400">LVL <span id="hud-level">1</span>/120</span>
+                <span id="hud-mode" class="px-2 py-0.5 rounded-md text-[10px] uppercase tracking-wider bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">PARCOURS</span>
+            </div>
+            <div class="glass rounded-xl px-2.5 py-1.5 text-xs sm:text-sm font-bold text-amber-300">
+                ★ <span id="hud-stars">0</span>
+            </div>
+            <div class="glass rounded-xl px-2.5 py-1.5 text-xs sm:text-sm font-bold text-slate-200">
+                ⏱ <span id="hud-timer">0.00</span>s
+            </div>
+            <div class="glass rounded-xl px-2.5 py-1.5 text-xs sm:text-sm font-bold text-rose-300">
+                ☠ <span id="hud-deaths">0</span>/7
+            </div>
+            <div id="hud-cp-deaths-wrap" class="glass rounded-xl px-2.5 py-1.5 text-xs sm:text-sm font-bold text-orange-300">
+                CP: <span id="hud-cp-deaths">0</span>/3
+            </div>
+        </div>
+        <div class="flex items-center gap-1.5 pointer-events-auto">
+            <button id="btn-mute" class="glass btn-glow rounded-xl px-3 py-2 text-sm font-bold" title="Ton an/aus">🔊</button>
+            <button id="btn-reset" class="glass btn-glow rounded-xl px-3 py-2 text-xs sm:text-sm font-bold text-amber-300" title="Neustart (R)">↻</button>
+            <button id="btn-menu" class="glass btn-glow rounded-xl px-3 py-2 text-xs sm:text-sm font-bold text-sky-300">Menü</button>
+        </div>
+    </div>
+
+    <!-- Hinweis-Toast -->
+    <div id="toast" class="hidden fixed top-16 left-1/2 -translate-x-1/2 z-40 glass rounded-full px-5 py-2 text-xs sm:text-sm font-extrabold text-amber-300 shadow-xl pointer-events-none"></div>
+
+    <!-- Touch-Steuerung (auf Touch-Geräten) -->
+    <div id="touch-controls" class="hidden fixed bottom-3 left-0 right-0 z-20 px-4 flex justify-between items-end pointer-events-none">
+        <div class="flex gap-2 pointer-events-auto">
+            <button id="t-left" class="glass rounded-2xl w-14 h-14 text-2xl font-black active:bg-sky-500/40">◀</button>
+            <button id="t-right" class="glass rounded-2xl w-14 h-14 text-2xl font-black active:bg-sky-500/40">▶</button>
+        </div>
+        <div class="flex gap-2 pointer-events-auto">
+            <button id="t-dash" class="glass rounded-2xl w-14 h-14 text-xs font-black text-purple-300 active:bg-purple-500/40">DASH</button>
+            <button id="t-jump" class="glass rounded-2xl w-16 h-16 text-xl font-black text-emerald-300 active:bg-emerald-500/40">▲</button>
+        </div>
+    </div>
+
+    <!-- Hauptmenü -->
+    <div id="menu-overlay" class="fixed inset-0 z-30 flex items-center justify-center p-3 sm:p-6 bg-slate-950/65 backdrop-blur-sm">
+        <div class="glass rounded-3xl w-full max-w-3xl max-h-[94vh] flex flex-col p-4 sm:p-6 shadow-2xl">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-white/10">
+                <div>
+                    <h1 class="text-3xl sm:text-4xl font-black tracking-tight bg-gradient-to-r from-sky-400 via-emerald-300 to-amber-300 bg-clip-text text-transparent">SKYLINE RUN</h1>
+                    <p class="text-xs text-slate-400 font-medium">120 Level • Parcours • Rider Motorrad • Dash • UltraDash</p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <div class="glass rounded-xl px-3 py-1.5 text-sm font-black text-amber-300">★ <span id="menu-stars">0</span></div>
+                    <a href="https://gamehub-kf0v.onrender.com" target="_blank" rel="noopener noreferrer"
+                       class="btn-glow rounded-xl px-3 py-1.5 text-xs font-extrabold bg-gradient-to-r from-indigo-500 to-purple-600 text-white shadow-lg">
+                        🎮 Weitere Spiele
+                    </a>
+                </div>
+            </div>
+
+            <!-- Aktions-Buttons -->
+            <div class="grid grid-cols-2 sm:grid-cols-6 gap-2 my-3">
+                <button id="btn-start" class="btn-glow col-span-2 sm:col-span-1 rounded-xl py-2.5 px-3 text-sm font-black bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 shadow-lg">▶ Spielen</button>
+                <button id="btn-daily-parkour" class="btn-glow rounded-xl py-2.5 px-3 text-xs sm:text-sm font-black bg-gradient-to-r from-orange-500 to-amber-400 text-slate-950 shadow-lg">🔥 Täglich</button>
+                <button id="btn-shop" class="btn-glow glass rounded-xl py-2.5 px-3 text-xs sm:text-sm font-bold text-amber-300">🛒 Shop</button>
+                <button id="btn-daily" class="btn-glow glass rounded-xl py-2.5 px-3 text-xs sm:text-sm font-bold text-pink-300">🎯 Challenges</button>
+                <button id="btn-stats" class="btn-glow glass rounded-xl py-2.5 px-3 text-xs sm:text-sm font-bold text-cyan-300">📊 Statistik</button>
+                <button id="btn-leaderboard" class="btn-glow glass rounded-xl py-2.5 px-3 text-xs sm:text-sm font-bold text-purple-300">🏆 Rangliste</button>
+            </div>
+
+            <!-- Scrollbare Level-Liste -->
+            <div class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2 flex justify-between">
+                <span>Level-Auswahl (schrittweise freischaltbar)</span>
+                <span class="text-emerald-400">Frei: <span id="menu-unlocked">1</span> / 120</span>
+            </div>
+            <div id="level-grid" class="scroll-clean overflow-y-auto grid grid-cols-5 sm:grid-cols-8 md:grid-cols-10 gap-1.5 pr-1 flex-1 min-h-[180px] max-h-[42vh]"></div>
+
+            <div class="mt-3 pt-2 border-t border-white/10 text-[11px] text-slate-400 flex flex-wrap justify-between gap-2">
+                <span><b>Parcours:</b> WASD/Pfeile + Space (Doppelsprung) + Shift (Dash)</span>
+                <span><b>Rider:</b> Gas (→/W/Space) & Bremse (←/S)</span>
+                <span><b>Dash/UltraDash:</b> Nur Space (Auto-Run)</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Victory / Level Complete Overlay -->
+    <div id="victory-overlay" class="hidden fixed inset-0 z-30 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm">
+        <div class="glass rounded-3xl w-full max-w-md p-6 text-center shadow-2xl">
+            <div class="text-4xl mb-2">🏁</div>
+            <h2 class="text-2xl font-black text-emerald-400 mb-1">Level <span id="vic-level">1</span> geschafft!</h2>
+            <p class="text-xs text-slate-400 mb-4" id="vic-badge"></p>
+            <div class="grid grid-cols-3 gap-2 mb-5">
+                <div class="glass rounded-xl p-2.5"><div class="text-lg font-black text-sky-300" id="vic-time">0.00s</div><div class="text-[10px] text-slate-400">Zeit</div></div>
+                <div class="glass rounded-xl p-2.5"><div class="text-lg font-black text-rose-300" id="vic-deaths">0</div><div class="text-[10px] text-slate-400">Tode</div></div>
+                <div class="glass rounded-xl p-2.5"><div class="text-lg font-black text-amber-300" id="vic-stars">+0</div><div class="text-[10px] text-slate-400">Sterne</div></div>
+            </div>
+            <div class="flex gap-2 justify-center">
+                <button id="btn-replay-level" class="btn-glow glass rounded-xl px-4 py-2.5 text-sm font-bold">↻ Nochmal</button>
+                <button id="btn-next-level" class="btn-glow rounded-xl px-5 py-2.5 text-sm font-black bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950">Nächstes Level ▶</button>
+                <button id="btn-victory-menu" class="btn-glow glass rounded-xl px-4 py-2.5 text-sm font-bold">Menü</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Shop Overlay -->
+    <div id="shop-overlay" class="hidden fixed inset-0 z-30 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm">
+        <div class="glass rounded-3xl w-full max-w-2xl max-h-[88vh] flex flex-col p-5 shadow-2xl">
+            <div class="flex justify-between items-center pb-3 border-b border-white/10">
+                <h2 class="text-xl font-black text-amber-300">🛒 Shop (Skins, Spuren & Hintergründe)</h2>
+                <div class="flex items-center gap-3">
+                    <span class="font-black text-amber-300">★ <span id="shop-stars">0</span></span>
+                    <button data-close="shop-overlay" class="glass rounded-lg px-3 py-1 text-sm font-bold">✕</button>
+                </div>
+            </div>
+            <div id="shop-content" class="scroll-clean overflow-y-auto space-y-4 py-3 flex-1"></div>
+        </div>
+    </div>
+
+    <!-- Daily Challenges Overlay -->
+    <div id="daily-overlay" class="hidden fixed inset-0 z-30 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm">
+        <div class="glass rounded-3xl w-full max-w-lg max-h-[85vh] flex flex-col p-5 shadow-2xl">
+            <div class="flex justify-between items-center pb-3 border-b border-white/10">
+                <h2 class="text-xl font-black text-pink-300">🎯 Tägliche Challenges</h2>
+                <button data-close="daily-overlay" class="glass rounded-lg px-3 py-1 text-sm font-bold">✕</button>
+            </div>
+            <div id="daily-content" class="scroll-clean overflow-y-auto space-y-3 py-3 flex-1"></div>
+        </div>
+    </div>
+
+    <!-- Stats Overlay -->
+    <div id="stats-overlay" class="hidden fixed inset-0 z-30 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm">
+        <div class="glass rounded-3xl w-full max-w-2xl max-h-[88vh] flex flex-col p-5 shadow-2xl">
+            <div class="flex justify-between items-center pb-3 border-b border-white/10">
+                <h2 class="text-xl font-black text-cyan-300">📊 Statistiken</h2>
+                <button data-close="stats-overlay" class="glass rounded-lg px-3 py-1 text-sm font-bold">✕</button>
+            </div>
+            <div id="stats-content" class="scroll-clean overflow-y-auto space-y-3 py-3 flex-1"></div>
+        </div>
+    </div>
+
+    <!-- Leaderboard Overlay -->
+    <div id="leaderboard-overlay" class="hidden fixed inset-0 z-30 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm">
+        <div class="glass rounded-3xl w-full max-w-lg max-h-[85vh] flex flex-col p-5 shadow-2xl">
+            <div class="flex justify-between items-center pb-3 border-b border-white/10">
+                <h2 class="text-xl font-black text-purple-300">🏆 Rangliste (Bestzeiten)</h2>
+                <button data-close="leaderboard-overlay" class="glass rounded-lg px-3 py-1 text-sm font-bold">✕</button>
+            </div>
+            <div id="leaderboard-content" class="scroll-clean overflow-y-auto space-y-1.5 py-3 flex-1"></div>
+        </div>
+    </div>
+
+<script>
+(() => {
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+
+    // =========================================================================
+    // AUDIO (Web Audio API – keine externen Dateien)
+    // =========================================================================
+    const AudioSys = {
+        ctx: null, muted: false,
+        init() { if (!this.ctx) this.ctx = new (window.AudioContext || window.webkitAudioContext)(); },
+        beep(freq, dur, type = 'sine', vol = 0.08, endFreq = null) {
+            if (this.muted || !this.ctx) return;
+            try {
+                const o = this.ctx.createOscillator();
+                const g = this.ctx.createGain();
+                o.type = type; o.frequency.setValueAtTime(freq, this.ctx.currentTime);
+                if (endFreq) o.frequency.exponentialRampToValueAtTime(endFreq, this.ctx.currentTime + dur);
+                g.gain.setValueAtTime(vol, this.ctx.currentTime);
+                g.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + dur);
+                o.connect(g); g.connect(this.ctx.destination);
+                o.start(); o.stop(this.ctx.currentTime + dur);
+            } catch (e) {}
+        },
+        jump() { this.beep(280, 0.12, 'triangle', 0.09, 540); },
+        dash() { this.beep(520, 0.14, 'sawtooth', 0.07, 180); },
+        star() { this.beep(880, 0.12, 'sine', 0.08, 1320); },
+        die() { this.beep(220, 0.28, 'sawtooth', 0.1, 70); },
+        win() { this.beep(523, 0.12, 'triangle', 0.09, 784); setTimeout(() => this.beep(784, 0.2, 'triangle', 0.09, 1046), 120); },
+        portal() { this.beep(400, 0.22, 'sine', 0.09, 980); },
+        pad() { this.beep(320, 0.16, 'triangle', 0.1, 880); }
+    };
+
+    // =========================================================================
+    // SHOP ITEMS & PERSISTENZ (localStorage)
+    // =========================================================================
+    const SHOP_ITEMS = {
+        skins: [
+            { id: 'cyan', name: 'Skyline Cyan', color: '#38bdf8', cost: 0 },
+            { id: 'emerald', name: 'Neon Smaragd', color: '#34d399', cost: 8 },
+            { id: 'amber', name: 'Solar Gold', color: '#fbbf24', cost: 15 },
+            { id: 'rose', name: 'Crimson Blitz', color: '#fb7185', cost: 25 },
+            { id: 'violet', name: 'Cyber Violett', color: '#a78bfa', cost: 40 }
+        ],
+        trails: [
+            { id: 'none', name: 'Standard', color: 'rgba(56,189,248,0.45)', cost: 0 },
+            { id: 'fire', name: 'Feuer-Spur', color: 'rgba(251,146,60,0.6)', cost: 10 },
+            { id: 'mint', name: 'Plasma-Mint', color: 'rgba(52,211,153,0.6)', cost: 18 },
+            { id: 'rainbow', name: 'Prisma-Aura', color: 'rainbow', cost: 35 }
+        ],
+        bgs: [
+            { id: 'night', name: 'Nachthimmel', top: '#0f172a', bot: '#1e293b', cost: 0 },
+            { id: 'sunset', name: 'Sonnenuntergang', top: '#4c1d95', bot: '#be123c', cost: 12 },
+            { id: 'arctic', name: 'Arktis', top: '#0c4a6e', bot: '#0f172a', cost: 20 },
+            { id: 'cyber', name: 'Cybergrid', top: '#1a1033', bot: '#09203f', cost: 30 }
+        ]
+    };
+
+    const SAVE_KEY = 'skyline_run_save_v3';
+    function defaultSave() {
+        return {
+            stars: 0,
+            unlockedLevel: 1,
+            bestTimes: {},
+            owned: { skins: ['cyan'], trails: ['none'], bgs: ['night'] },
+            equipped: { skin: 'cyan', trail: 'none', bg: 'night' },
+            daily: { date: '', progress: { levels: 0, stars: 0, firstTry: 0 }, claimed: {} },
+            stats: {
+                totalDeaths: 0,
+                dailyParkourDeaths: 0,
+                levelsCompleted: 0,
+                firstTryWins: 0,
+                totalPlayTime: 0,
+                totalDistance: 0,
+                attemptedLevels: {},
+                deathsByHazard: { spike: 0, saw: 0, laser: 0, fall: 0 },
+                deathsByMode: { normal: 0, rider: 0, dash: 0, ultradash: 0 },
+                deathsByLevel: {},
+                timeByLevel: {}
+            }
+        };
+    }
+
+    let save = defaultSave();
+    try {
+        const raw = localStorage.getItem(SAVE_KEY);
+        if (raw) {
+            const parsed = JSON.parse(raw);
+            save = { ...defaultSave(), ...parsed,
+                owned: { ...defaultSave().owned, ...(parsed.owned || {}) },
+                equipped: { ...defaultSave().equipped, ...(parsed.equipped || {}) },
+                daily: { ...defaultSave().daily, ...(parsed.daily || {}) },
+                stats: { ...defaultSave().stats, ...(parsed.stats || {}) }
+            };
+        }
+    } catch (e) {}
+
+    function persistSave() {
+        try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {}
+    }
+
+    function todayKey() {
+        const d = new Date();
+        return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+    }
+
+    function getDailyChallenges() {
+        const tk = todayKey();
+        if (save.daily.date !== tk) {
+            save.daily = { date: tk, progress: { levels: 0, stars: 0, firstTry: 0 }, claimed: {} };
+            persistSave();
+        }
+        return [
+            { id: 'c_lvl', title: 'Schließe 2 Level ab', goal: 2, prog: save.daily.progress.levels, reward: 5 },
+            { id: 'c_star', title: 'Sammle 6 Sterne', goal: 6, prog: save.daily.progress.stars, reward: 6 },
+            { id: 'c_ft', title: 'Schaffe 1 Level beim echten 1. Versuch', goal: 1, prog: save.daily.progress.firstTry, reward: 10 }
+        ];
+    }
+
+    // =========================================================================
+    // 120 LEVEL GENERATOR (Handbuilt-Feeling + Rider, Dash & UltraDash)
+    // =========================================================================
+    function rngFactory(seed) {
+        let s = seed % 2147483647;
+        if (s <= 0) s += 2147483646;
+        return () => (s = s * 16807 % 2147483647) / 2147483647;
+    }
+
+    function generateLevel(lvlNum) {
+        const rand = rngFactory(lvlNum * 7919 + 1337);
+        const diff = Math.min(1, (lvlNum - 1) / 119);
+        const platforms = [];
+        const spikes = [];
+        const saws = [];
+        const lasers = [];
+        const pads = [];
+        const checkpoints = [];
+        const stars = [];
+        const portals = [];
+        const loops = [];
+
+        // Start-Plattform
+        platforms.push({ x: 0, y: 420, w: 320, h: 40, type: 'solid' });
+        let cx = 320;
+        let cy = 420;
+
+        // Welche speziellen Modi enthält dieses Level?
+        const hasRider = lvlNum >= 4 && lvlNum % 4 === 0;
+        const hasDash = lvlNum >= 3 && lvlNum % 3 === 0 && !hasRider;
+        const hasUltra = lvlNum >= 6 && lvlNum % 5 === 0 && !hasRider && !hasDash;
+
+        const segments = 5 + Math.floor(diff * 7);
+
+        for (let i = 0; i < segments; i++) {
+            const gap = 85 + Math.floor(rand() * (55 + diff * 50));
+            const w = Math.max(110, 240 - Math.floor(diff * 90) + Math.floor(rand() * 80));
+            const dy = Math.floor((rand() - 0.5) * (90 + diff * 60));
+            cy = Math.max(220, Math.min(500, cy + dy));
+            cx += gap;
+
+            const isMoving = lvlNum >= 2 && rand() < 0.25 + diff * 0.25;
+            if (isMoving) {
+                const vertical = rand() < 0.55;
+                const amp = 55 + Math.floor(rand() * 45);
+                platforms.push({
+                    x: cx, y: cy, w, h: 28, type: 'moving',
+                    baseX: cx, baseY: cy, vx: 0, vy: 0,
+                    dx: vertical ? 0 : amp, dy: vertical ? amp : 0,
+                    speed: 1.5 + rand() * (1.2 + diff), phase: rand() * Math.PI * 2
+                });
+            } else {
+                const isCrumble = lvlNum >= 3 && rand() < 0.2;
+                platforms.push({
+                    x: cx, y: cy, w, h: 32, type: isCrumble ? 'crumble' : 'solid',
+                    crumbleTimer: 0, fallen: false
+                });
+            }
+
+            // Stern über Plattform
+            if (rand() < 0.72) {
+                stars.push({ x: cx + w * 0.5, y: cy - 55 - Math.floor(rand() * 35), collected: false });
+            }
+
+            // Hindernisse im klassischen Teil
+            if (!isMoving && w > 140 && rand() < 0.45 + diff * 0.35) {
+                spikes.push({ x: cx + w * 0.5 - 16, y: cy - 22, w: 32, h: 22, dir: 'up' });
+            }
+            if (lvlNum >= 3 && rand() < 0.28 + diff * 0.3) {
+                // Decken-Stacheln
+                spikes.push({ x: cx + 20, y: cy - 135, w: 48, h: 22, dir: 'down' });
+            }
+            if (lvlNum >= 4 && rand() < 0.25 + diff * 0.3) {
+                saws.push({
+                    x: cx + w * 0.5, y: cy - 85, r: 18,
+                    baseX: cx + w * 0.5, baseY: cy - 85,
+                    dx: rand() < 0.5 ? 50 : 0, dy: rand() < 0.5 ? 0 : 40,
+                    speed: 2.2 + diff * 2, angle: 0
+                });
+            }
+            if (lvlNum >= 5 && rand() < 0.22 + diff * 0.25) {
+                lasers.push({
+                    x: cx + w - 28, y: cy - 140, w: 10, h: 140,
+                    period: 2.4 - diff * 0.7, phase: rand() * 2, active: false
+                });
+            }
+            if (rand() < 0.22 && !isMoving) {
+                pads.push({ x: cx + w - 42, y: cy - 12, w: 36, h: 12 });
+            }
+            if (i === Math.floor(segments / 2) && !isMoving) {
+                checkpoints.push({ x: cx + 24, y: cy - 48, reached: false });
+            }
+
+            cx += w;
+        }
+
+        // Spezial-Etappe mit unüberspringbarem Portal (y: -800, h: 2000)
+        if (hasRider || hasDash || hasUltra) {
+            const pMode = hasRider ? 'rider' : (hasDash ? 'dash' : 'ultradash');
+            cx += 60;
+            portals.push({ x: cx, y: -800, w: 36, h: 2000, mode: pMode });
+            cx += 60;
+
+            if (pMode === 'rider') {
+                // Rider-Motorradstrecke mit Schanzen & Looping
+                platforms.push({ x: cx, y: 420, w: 360, h: 40, type: 'solid' });
+                stars.push({ x: cx + 180, y: 360, collected: false });
+                cx += 360;
+                // Schanze
+                platforms.push({ x: cx, y: 400, w: 180, h: 36, type: 'ramp' });
+                pads.push({ x: cx + 140, y: 388, w: 40, h: 12 });
+                cx += 330;
+                // Looping-Ring
+                platforms.push({ x: cx - 60, y: 420, w: 420, h: 40, type: 'solid' });
+                loops.push({ x: cx + 130, y: 310, r: 95, triggered: false });
+                stars.push({ x: cx + 130, y: 245, collected: false });
+                cx += 380;
+            } else if (pMode === 'dash') {
+                // Geometry Dash: durchgängiger Boden, Stacheln im Takt, kein Anhalten
+                const len = 1100 + Math.floor(diff * 600);
+                platforms.push({ x: cx, y: 420, w: len, h: 40, type: 'solid' });
+                for (let dx = 220; dx < len - 140; dx += 210) {
+                    spikes.push({ x: cx + dx, y: 398, w: 32, h: 22, dir: 'up' });
+                    if (rand() < 0.6) stars.push({ x: cx + dx + 16, y: 335, collected: false });
+                }
+                cx += len;
+            } else if (pMode === 'ultradash') {
+                // UltraDash: Gefahren OBEN & UNTEN + Hindernisse VORNE, kein Boden berühren!
+                const len = 1100 + Math.floor(diff * 500);
+                // Tödliche Stachel-Böden und -Decken
+                for (let ux = 0; ux < len; ux += 64) {
+                    spikes.push({ x: cx + ux, y: 120, w: 64, h: 24, dir: 'down' });
+                    spikes.push({ x: cx + ux, y: 500, w: 64, h: 24, dir: 'up' });
+                }
+                // Hindernisse vorne (Sägeblätter)
+                for (let ux = 260; ux < len - 160; ux += 260) {
+                    const gapY = 230 + Math.floor(rand() * 140);
+                    saws.push({
+                        x: cx + ux, y: gapY, r: 22,
+                        baseX: cx + ux, baseY: gapY, dx: 0, dy: 45,
+                        speed: 2.0 + diff * 1.5, angle: 0
+                    });
+                    stars.push({ x: cx + ux, y: gapY < 300 ? gapY + 95 : gapY - 95, collected: false });
+                }
+                cx += len;
+            }
+
+            // Rückverwandlungs-Portal (ebenfalls unüberspringbar)
+            portals.push({ x: cx, y: -800, w: 36, h: 2000, mode: 'normal' });
+            cx += 60;
+        }
+
+        // Ziel-Plattform
+        platforms.push({ x: cx, y: 420, w: 280, h: 40, type: 'solid' });
+        const goal = { x: cx + 210, y: 340, w: 46, h: 80 };
+
+        return { num: lvlNum, platforms, spikes, saws, lasers, pads, checkpoints, stars, portals, loops, goal };
+    }
+
+    const LEVELS = Array.from({ length: 120 }, (_, i) => generateLevel(i + 1));
+
+    // =========================================================================
+    // SPIELZUSTAND
+    // =========================================================================
+    let gameState = 'menu'; // 'menu' | 'playing' | 'victory'
+    let currentLevelIdx = 0;
+    let isDailyParkour = false;
+    let currentLevel = LEVELS[0];
+    let playerMode = 'normal'; // 'normal' | 'rider' | 'dash' | 'ultradash'
+    let camera = { x: 0, y: 0 };
+    let levelTimer = 0;
+    let totalDeaths = 0;
+    let cpDeaths = 0;
+    let levelStarsEarned = 0;
+    let spawnPoint = { x: 60, y: 340 };
+    let particles = [];
+    let trail = [];
+    let toastTimer = 0;
+
+    const player = {
+        x: 60, y: 340, w: 30, h: 38,
+        vx: 0, vy: 0,
+        grounded: false, groundedPlatform: null,
+        coyote: 0, jumpBuffer: 0, jumpsLeft: 2,
+        dashTimer: 0, dashCooldown: 0, facing: 1,
+        angle: 0
+    };
+
+    const keys = { left: false, right: false, jump: false, jumpHeld: false, dash: false };
+
+    function showToast(msg) {
+        const el = document.getElementById('toast');
+        el.textContent = msg;
+        el.classList.remove('hidden');
+        toastTimer = 2.4;
+    }
+
+    function spawnParticles(x, y, color, count = 12) {
+        for (let i = 0; i < count; i++) {
+            particles.push({
+                x, y,
+                vx: (Math.random() - 0.5) * 260,
+                vy: (Math.random() - 0.7) * 260,
+                life: 0.35 + Math.random() * 0.35,
+                maxLife: 0.7,
+                size: 3 + Math.random() * 4,
+                color
+            });
+        }
+    }
+
+    // =========================================================================
+    // LEVEL LADEN / RESPAWN / TOD
+    // =========================================================================
+    function loadLevel(idx, keepDeaths = false) {
+        isDailyParkour = false;
+        currentLevelIdx = Math.max(0, Math.min(LEVELS.length - 1, idx));
+        // Frische Kopie erzeugen, damit Sterne/Checkpoints/Bröckelplattformen sauber resetten
+        currentLevel = generateLevel(currentLevelIdx + 1);
+        playerMode = 'normal';
+        spawnPoint = { x: 60, y: 350 };
+        levelTimer = 0;
+        levelStarsEarned = 0;
+        if (!keepDeaths) {
+            totalDeaths = 0;
+            cpDeaths = 0;
+        }
+        const lvlKey = String(currentLevelIdx + 1);
+        if (!keepDeaths && !save.stats.attemptedLevels[lvlKey]) {
+            save.stats.attemptedLevels[lvlKey] = 'clean';
+        }
+        respawnPlayer();
+        gameState = 'playing';
+        updateHUD();
+        showScreen('playing');
+    }
+
+    function loadDailyParkour() {
+        isDailyParkour = true;
+        const tk = todayKey();
+        const seed = parseInt(tk.replace(/-/g, ''), 10) || 20260101;
+        currentLevel = generateLevel(seed % 10000);
+        currentLevel.num = 'TÄGLICH';
+        playerMode = 'normal';
+        spawnPoint = { x: 60, y: 350 };
+        levelTimer = 0;
+        levelStarsEarned = 0;
+        totalDeaths = 0;
+        cpDeaths = 0;
+        respawnPlayer();
+        gameState = 'playing';
+        updateHUD();
+        showScreen('playing');
+        showToast('🔥 Täglicher Parkour geladen!');
+    }
+
+    function respawnPlayer() {
+        player.x = spawnPoint.x;
+        player.y = spawnPoint.y;
+        player.vx = 0; player.vy = 0;
+        player.grounded = false; player.groundedPlatform = null;
+        player.coyote = 0; player.jumpBuffer = 0;
+        player.jumpsLeft = 2; player.dashTimer = 0; player.dashCooldown = 0;
+        player.angle = 0;
+        trail = [];
+        camera.x = player.x - canvas.width * 0.25;
+        camera.y = 0;
+    }
+
+    function die(hazard = 'fall') {
+        AudioSys.die();
+        spawnParticles(player.x + player.w/2, player.y + player.h/2, '#fb7185', 18);
+
+        totalDeaths++;
+        cpDeaths++;
+        save.stats.totalDeaths++;
+        if (isDailyParkour) {
+            save.stats.dailyParkourDeaths = (save.stats.dailyParkourDeaths || 0) + 1;
+        }
+        save.stats.deathsByHazard[hazard] = (save.stats.deathsByHazard[hazard] || 0) + 1;
+        save.stats.deathsByMode[playerMode] = (save.stats.deathsByMode[playerMode] || 0) + 1;
+        const lvlKey = String(currentLevelIdx + 1);
+        save.stats.deathsByLevel[lvlKey] = (save.stats.deathsByLevel[lvlKey] || 0) + 1;
+        save.stats.attemptedLevels[lvlKey] = 'failed';
+        persistSave();
+
+        // Strenge Tod-Regel: >3 Tode am Checkpoint ODER >7 Tode insgesamt => komplettes Level neu!
+        if (cpDeaths > 3 || totalDeaths > 7) {
+            showToast(totalDeaths > 7 ? 'Über 7 Tode! Level startet von vorne!' : 'Über 3 Tode am Checkpoint! Level startet von vorne!');
+            if (isDailyParkour) loadDailyParkour();
+            else loadLevel(currentLevelIdx, false);
+            return;
+        }
+
+        // In Spezial-Modi gibt es keine Checkpoints – zurück an Level-Anfang
+        if (playerMode !== 'normal') {
+            playerMode = 'normal';
+            spawnPoint = { x: 60, y: 350 };
+            cpDeaths = 0;
+            showToast('Tod im Spezial-Modus – zurück zum Start!');
+        }
+        respawnPlayer();
+        updateHUD();
+    }
+
+    function winLevel() {
+        AudioSys.win();
+        gameState = 'victory';
+        if (isDailyParkour) {
+            const tk = todayKey();
+            let badge = '🔥 Täglicher Parkour!';
+            let bonus = 0;
+            if (!save.daily.parkourDone || save.daily.parkourDate !== tk) {
+                save.daily.parkourDate = tk;
+                save.daily.parkourDone = true;
+                bonus = 8;
+                badge = '🔥 Täglicher Parkour (+8 Bonus-Sterne)!';
+            }
+            const earned = levelStarsEarned + bonus;
+            save.stars += earned;
+            persistSave();
+            document.getElementById('vic-level').textContent = 'TÄGLICH';
+            document.getElementById('vic-time').textContent = levelTimer.toFixed(2) + 's';
+            document.getElementById('vic-deaths').textContent = totalDeaths;
+            document.getElementById('vic-stars').textContent = '+' + earned;
+            document.getElementById('vic-badge').textContent = badge;
+            showScreen('victory');
+            return;
+        }
+        const lvlNum = currentLevelIdx + 1;
+        const lvlKey = String(lvlNum);
+
+        if (lvlNum >= save.unlockedLevel && lvlNum < 120) {
+            save.unlockedLevel = lvlNum + 1;
+        }
+        save.stars += levelStarsEarned;
+        save.stats.levelsCompleted++;
+        save.stats.totalPlayTime += levelTimer;
+        save.stats.timeByLevel[lvlKey] = (save.stats.timeByLevel[lvlKey] || 0) + levelTimer;
+        save.daily.progress.levels++;
+        save.daily.progress.stars += levelStarsEarned;
+
+        let badge = '';
+        if (totalDeaths === 0 && save.stats.attemptedLevels[lvlKey] === 'clean') {
+            save.stats.firstTryWins++;
+            save.daily.progress.firstTry++;
+            save.stats.attemptedLevels[lvlKey] = 'won_first';
+            badge = '⭐ Echter 1. Versuch!';
+        } else if (save.stats.attemptedLevels[lvlKey] !== 'won_first') {
+            save.stats.attemptedLevels[lvlKey] = 'won';
+        }
+
+        const prevBest = save.bestTimes[lvlKey];
+        if (!prevBest || levelTimer < prevBest) {
+            save.bestTimes[lvlKey] = Number(levelTimer.toFixed(2));
+        }
+        persistSave();
+
+        document.getElementById('vic-level').textContent = lvlNum;
+        document.getElementById('vic-time').textContent = levelTimer.toFixed(2) + 's';
+        document.getElementById('vic-deaths').textContent = totalDeaths;
+        document.getElementById('vic-stars').textContent = '+' + levelStarsEarned;
+        document.getElementById('vic-badge').textContent = badge;
+        showScreen('victory');
+    }
+
+    // =========================================================================
+    // UPDATE-SCHLEIFE
+    // =========================================================================
+    function update(dt) {
+        if (toastTimer > 0) {
+            toastTimer -= dt;
+            if (toastTimer <= 0) document.getElementById('toast').classList.add('hidden');
+        }
+
+        // Partikel
+        for (let i = particles.length - 1; i >= 0; i--) {
+            const p = particles[i];
+            p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 450 * dt;
+            p.life -= dt;
+            if (p.life <= 0) particles.splice(i, 1);
+        }
+
+        if (gameState !== 'playing') return;
+
+        levelTimer += dt;
+
+        // Bewegliche Plattformen aktualisieren
+        const t = levelTimer;
+        for (const pl of currentLevel.platforms) {
+            if (pl.type === 'moving') {
+                const prevX = pl.x, prevY = pl.y;
+                pl.x = pl.baseX + Math.sin(t * pl.speed + pl.phase) * pl.dx;
+                pl.y = pl.baseY + Math.sin(t * pl.speed + pl.phase) * pl.dy;
+                pl.vx = pl.x - prevX;
+                pl.vy = pl.y - prevY;
+            } else if (pl.type === 'crumble' && pl.crumbleTimer > 0) {
+                pl.crumbleTimer += dt;
+                if (pl.crumbleTimer > 0.65) pl.fallen = true;
+            }
+        }
+
+        // Sägeblätter & Laser aktualisieren
+        for (const s of currentLevel.saws) {
+            s.x = s.baseX + Math.sin(t * s.speed) * s.dx;
+            s.y = s.baseY + Math.sin(t * s.speed) * s.dy;
+            s.angle += dt * 7;
+        }
+        for (const l of currentLevel.lasers) {
+            const mod = (t + l.phase) % l.period;
+            l.active = mod < l.period * 0.45;
+        }
+
+        // Wenn Spieler auf beweglicher Plattform steht: sauber mitnehmen
+        if (player.grounded && player.groundedPlatform && player.groundedPlatform.type === 'moving') {
+            player.x += player.groundedPlatform.vx;
+            player.y += player.groundedPlatform.vy;
+        }
+
+        // Steuerung je nach Modus
+        const gravity = playerMode === 'ultradash' ? 1250 : 1450;
+
+        if (playerMode === 'normal') {
+            const moveSpeed = 295;
+            if (player.dashTimer > 0) {
+                player.dashTimer -= dt;
+                player.vx = player.facing * 640;
+                player.vy = 0;
+            } else {
+                let dir = 0;
+                if (keys.left) { dir -= 1; player.facing = -1; }
+                if (keys.right) { dir += 1; player.facing = 1; }
+                player.vx = dir * moveSpeed;
+                player.vy += gravity * dt;
+            }
+            if (player.dashCooldown > 0) player.dashCooldown -= dt;
+            if (keys.dash && player.dashCooldown <= 0 && player.dashTimer <= 0) {
+                player.dashTimer = 0.16; player.dashCooldown = 0.8;
+                AudioSys.dash();
+                spawnParticles(player.x + player.w/2, player.y + player.h/2, '#a78bfa', 10);
+                keys.dash = false;
+            }
+            if (player.grounded) { player.coyote = 0.11; player.jumpsLeft = 2; }
+            else player.coyote = Math.max(0, player.coyote - dt);
+
+            if (keys.jump) { player.jumpBuffer = 0.12; keys.jump = false; }
+            else player.jumpBuffer = Math.max(0, player.jumpBuffer - dt);
+
+            if (player.jumpBuffer > 0 && (player.coyote > 0 || player.jumpsLeft > 0)) {
+                player.vy = -535;
+                if (player.coyote <= 0) player.jumpsLeft--;
+                else { player.coyote = 0; player.jumpsLeft = 1; }
+                player.grounded = false; player.groundedPlatform = null;
+                player.jumpBuffer = 0;
+                AudioSys.jump();
+            }
+            player.angle = 0;
+        } else if (playerMode === 'rider') {
+            // Rider Motorrad: Gas (right/jump) & Bremse (left)
+            if (keys.right || keys.jumpHeld) player.vx = Math.min(520, player.vx + 560 * dt);
+            else if (keys.left) player.vx = Math.max(0, player.vx - 620 * dt);
+            else player.vx = Math.max(0, player.vx - 190 * dt);
+
+            player.vy += gravity * dt;
+            if (!player.grounded) player.angle += dt * 4.5;
+            else player.angle *= 0.6;
+        } else if (playerMode === 'dash') {
+            // Geometry Dash: durchgehendes Auto-Running, kein Anhalten!
+            player.vx = 360;
+            player.vy += gravity * dt;
+            if ((keys.jump || keys.jumpHeld) && player.grounded) {
+                player.vy = -530;
+                player.grounded = false; player.groundedPlatform = null;
+                keys.jump = false;
+                AudioSys.jump();
+            }
+            if (!player.grounded) player.angle += dt * 8.5;
+            else player.angle = Math.round(player.angle / (Math.PI / 2)) * (Math.PI / 2);
+        } else if (playerMode === 'ultradash') {
+            // UltraDash: durchgehendes Auto-Running, UNENDLICH oft in der Luft springen!
+            player.vx = 350;
+            player.vy += gravity * dt;
+            if (keys.jump) {
+                player.vy = -420;
+                keys.jump = false;
+                AudioSys.jump();
+                spawnParticles(player.x + player.w/2, player.y + player.h, '#38bdf8', 6);
+            }
+            player.angle = Math.max(-0.5, Math.min(0.6, player.vy * 0.0012));
+        }
+
+        // Bewegung & Strecke zählen
+        const prevX = player.x;
+        const prevBottom = player.y + player.h;
+        player.x += player.vx * dt;
+        player.y += player.vy * dt;
+        if (player.x > prevX) {
+            save.stats.totalDistance = (save.stats.totalDistance || 0) + (player.x - prevX) / 40;
+        }
+
+        // Plattform-Kollisionen
+        player.grounded = false;
+        player.groundedPlatform = null;
+        for (const pl of currentLevel.platforms) {
+            if (pl.fallen) continue;
+            const overlapX = player.x + player.w > pl.x && player.x < pl.x + pl.w;
+            if (!overlapX) continue;
+            // Schanze im Rider-Modus
+            if (pl.type === 'ramp' && player.y + player.h >= pl.y && player.y < pl.y + pl.h) {
+                player.y = pl.y - player.h;
+                player.vy = -520;
+                player.grounded = false;
+                AudioSys.pad();
+                continue;
+            }
+            // One-Way Oberseiten-Kollision (zuverlässig für bewegliche Plattformen)
+            if (player.vy >= 0 && prevBottom <= pl.y + 18 && player.y + player.h >= pl.y) {
+                player.y = pl.y - player.h;
+                player.vy = 0;
+                player.grounded = true;
+                player.groundedPlatform = pl;
+                if (pl.type === 'crumble' && pl.crumbleTimer === 0) pl.crumbleTimer = 0.01;
+            }
+        }
+
+        // Jump Pads
+        for (const pad of currentLevel.pads) {
+            if (player.x + player.w > pad.x && player.x < pad.x + pad.w &&
+                player.y + player.h > pad.y && player.y < pad.y + pad.h) {
+                player.vy = -720; player.grounded = false;
+                AudioSys.pad();
+                spawnParticles(pad.x + pad.w/2, pad.y, '#34d399', 10);
+            }
+        }
+
+        // Loopings (Rider)
+        for (const lp of currentLevel.loops) {
+            const dist = Math.hypot((player.x + player.w/2) - lp.x, (player.y + player.h/2) - lp.y);
+            if (!lp.triggered && dist < lp.r) {
+                lp.triggered = true;
+                player.vy = -560;
+                player.vx = Math.max(player.vx, 480);
+                AudioSys.pad();
+                spawnParticles(lp.x, lp.y, '#fbbf24', 18);
+            }
+        }
+
+        // Verwandlungs-Portale
+        for (const po of currentLevel.portals) {
+            if (player.x + player.w > po.x && player.x < po.x + po.w &&
+                player.y + player.h > po.y && player.y < po.y + po.h) {
+                if (playerMode !== po.mode) {
+                    playerMode = po.mode;
+                    AudioSys.portal();
+                    const label = po.mode === 'rider' ? 'RIDER MOTORRAD' : (po.mode === 'dash' ? 'GEOMETRY DASH' : (po.mode === 'ultradash' ? 'ULTRADASH' : 'PARCOURS'));
+                    showToast(`Portal: ${label}!`);
+                    if (po.mode === 'ultradash') {
+                        player.y = 300; player.vy = -250;
+                    }
+                    updateHUD();
+                }
+            }
+        }
+
+        // Checkpoints (nur im klassischen Parcours-Modus!)
+        if (playerMode === 'normal') {
+            for (const cp of currentLevel.checkpoints) {
+                if (!cp.reached && player.x + player.w > cp.x && player.x < cp.x + 28 &&
+                    player.y + player.h > cp.y && player.y < cp.y + 52) {
+                    cp.reached = true;
+                    spawnPoint = { x: cp.x, y: cp.y };
+                    cpDeaths = 0;
+                    AudioSys.star();
+                    showToast('Checkpoint erreicht!');
+                }
+            }
+        }
+
+        // Sterne
+        for (const st of currentLevel.stars) {
+            if (!st.collected && Math.hypot((player.x + player.w/2) - st.x, (player.y + player.h/2) - st.y) < 28) {
+                st.collected = true;
+                levelStarsEarned++;
+                AudioSys.star();
+                spawnParticles(st.x, st.y, '#fbbf24', 10);
+            }
+        }
+
+        // Gefahren: Stacheln
+        for (const sp of currentLevel.spikes) {
+            if (player.x + player.w - 4 > sp.x && player.x + 4 < sp.x + sp.w &&
+                player.y + player.h - 3 > sp.y && player.y + 3 < sp.y + sp.h) {
+                die('spike'); return;
+            }
+        }
+        // Gefahren: Sägeblätter
+        for (const s of currentLevel.saws) {
+            if (Math.hypot((player.x + player.w/2) - s.x, (player.y + player.h/2) - s.y) < s.r + 12) {
+                die('saw'); return;
+            }
+        }
+        // Gefahren: Laser
+        for (const l of currentLevel.lasers) {
+            if (l.active && player.x + player.w > l.x && player.x < l.x + l.w &&
+                player.y + player.h > l.y && player.y < l.y + l.h) {
+                die('laser'); return;
+            }
+        }
+        // Absturz
+        if (player.y > 760) { die('fall'); return; }
+
+        // Ziel
+        const g = currentLevel.goal;
+        if (player.x + player.w > g.x && player.x < g.x + g.w &&
+            player.y + player.h > g.y && player.y < g.y + g.h) {
+            winLevel(); return;
+        }
+
+        // Spur speichern
+        trail.push({ x: player.x + player.w/2, y: player.y + player.h/2, life: 0.25 });
+        for (let i = trail.length - 1; i >= 0; i--) {
+            trail[i].life -= dt;
+            if (trail[i].life <= 0) trail.splice(i, 1);
+        }
+
+        // Kamera weich nachführen
+        camera.x += (player.x - canvas.width * 0.28 - camera.x) * Math.min(1, dt * 8);
+        camera.y += ((player.y - canvas.height * 0.52) - camera.y) * Math.min(1, dt * 3.5);
+        camera.y = Math.max(-120, Math.min(120, camera.y));
+
+        // HUD aktualisieren
+        document.getElementById('hud-timer').textContent = levelTimer.toFixed(2);
+        document.getElementById('hud-stars').textContent = levelStarsEarned;
+    }
+
+    // =========================================================================
+    // RENDERING
+    // =========================================================================
+    function draw() {
+        const w = canvas.width, h = canvas.height;
+        const bgItem = SHOP_ITEMS.bgs.find(b => b.id === save.equipped.bg) || SHOP_ITEMS.bgs[0];
+        const grad = ctx.createLinearGradient(0, 0, 0, h);
+        grad.addColorStop(0, bgItem.top); grad.addColorStop(1, bgItem.bot);
+        ctx.fillStyle = grad; ctx.fillRect(0, 0, w, h);
+
+        // Dekorative Parallax-Berge
+        ctx.fillStyle = 'rgba(255,255,255,0.03)';
+        for (let i = 0; i < 6; i++) {
+            const mx = ((i * 320 - camera.x * 0.15) % (w + 400)) - 150;
+            ctx.beginPath(); ctx.moveTo(mx, h); ctx.lineTo(mx + 160, h - 180 - (i % 2) * 70); ctx.lineTo(mx + 320, h); ctx.fill();
+        }
+
+        ctx.save();
+        ctx.translate(-camera.x, -camera.y);
+
+        // Plattformen
+        for (const pl of currentLevel.platforms) {
+            if (pl.fallen) continue;
+            ctx.fillStyle = pl.type === 'moving' ? '#0ea5e9' : (pl.type === 'crumble' ? '#f59e0b' : (pl.type === 'ramp' ? '#10b981' : '#334155'));
+            ctx.beginPath(); ctx.roundRect(pl.x, pl.y, pl.w, pl.h, 8); ctx.fill();
+            ctx.fillStyle = 'rgba(255,255,255,0.22)';
+            ctx.fillRect(pl.x + 4, pl.y + 3, pl.w - 8, 4);
+        }
+
+        // Loopings
+        for (const lp of currentLevel.loops) {
+            ctx.strokeStyle = lp.triggered ? '#34d399' : '#fbbf24';
+            ctx.lineWidth = 8;
+            ctx.beginPath(); ctx.arc(lp.x, lp.y, lp.r, 0, Math.PI * 2); ctx.stroke();
+        }
+
+        // Jump Pads
+        for (const pad of currentLevel.pads) {
+            ctx.fillStyle = '#34d399';
+            ctx.beginPath(); ctx.roundRect(pad.x, pad.y, pad.w, pad.h, 5); ctx.fill();
+        }
+
+        // Checkpoints
+        for (const cp of currentLevel.checkpoints) {
+            ctx.fillStyle = '#94a3b8'; ctx.fillRect(cp.x, cp.y, 4, 48);
+            ctx.fillStyle = cp.reached ? '#34d399' : '#f43f5e';
+            ctx.beginPath(); ctx.moveTo(cp.x + 4, cp.y); ctx.lineTo(cp.x + 26, cp.y + 10); ctx.lineTo(cp.x + 4, cp.y + 20); ctx.fill();
+        }
+
+        // Verwandlungs-Portale (unüberspringbar von oben bis unten)
+        for (const po of currentLevel.portals) {
+            const pCol = po.mode === 'rider' ? '#f59e0b' : (po.mode === 'dash' ? '#ec4899' : (po.mode === 'ultradash' ? '#a855f7' : '#38bdf8'));
+            ctx.fillStyle = pCol + '44';
+            ctx.fillRect(po.x, po.y, po.w, po.h);
+            ctx.fillStyle = pCol;
+            ctx.fillRect(po.x + po.w/2 - 3, po.y, 6, po.h);
+        }
+
+        // Stacheln
+        ctx.fillStyle = '#fb7185';
+        for (const sp of currentLevel.spikes) {
+            const cnt = Math.max(1, Math.round(sp.w / 16));
+            const sw = sp.w / cnt;
+            for (let i = 0; i < cnt; i++) {
+                ctx.beginPath();
+                if (sp.dir === 'down') {
+                    ctx.moveTo(sp.x + i * sw, sp.y);
+                    ctx.lineTo(sp.x + (i + 0.5) * sw, sp.y + sp.h);
+                    ctx.lineTo(sp.x + (i + 1) * sw, sp.y);
+                } else {
+                    ctx.moveTo(sp.x + i * sw, sp.y + sp.h);
+                    ctx.lineTo(sp.x + (i + 0.5) * sw, sp.y);
+                    ctx.lineTo(sp.x + (i + 1) * sw, sp.y + sp.h);
+                }
+                ctx.fill();
+            }
+        }
+
+        // Sägeblätter
+        for (const s of currentLevel.saws) {
+            ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(s.angle);
+            ctx.fillStyle = '#e11d48';
+            ctx.beginPath(); ctx.arc(0, 0, s.r, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#fff';
+            ctx.beginPath(); ctx.arc(0, 0, s.r * 0.35, 0, Math.PI * 2); ctx.fill();
+            ctx.restore();
+        }
+
+        // Laser
+        for (const l of currentLevel.lasers) {
+            ctx.fillStyle = l.active ? '#ef4444' : 'rgba(239,68,68,0.18)';
+            ctx.fillRect(l.x, l.y, l.w, l.h);
+        }
+
+        // Sterne
+        for (const st of currentLevel.stars) {
+            if (st.collected) continue;
+            ctx.fillStyle = '#fbbf24';
+            ctx.beginPath(); ctx.arc(st.x, st.y, 10, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#fef3c7';
+            ctx.beginPath(); ctx.arc(st.x - 2, st.y - 2, 4, 0, Math.PI * 2); ctx.fill();
+        }
+
+        // Ziel
+        const g = currentLevel.goal;
+        ctx.fillStyle = '#10b981';
+        ctx.beginPath(); ctx.roundRect(g.x, g.y, g.w, g.h, 10); ctx.fill();
+        ctx.fillStyle = '#ecfdf5';
+        ctx.font = 'bold 24px Inter'; ctx.fillText('🏁', g.x + 10, g.y + 48);
+
+        // Spur
+        const trailItem = SHOP_ITEMS.trails.find(t => t.id === save.equipped.trail) || SHOP_ITEMS.trails[0];
+        for (let i = 0; i < trail.length; i++) {
+            const tr = trail[i];
+            ctx.fillStyle = trailItem.color === 'rainbow' ? `hsl(${(i * 30 + levelTimer * 200) % 360}, 90%, 60%)` : trailItem.color;
+            ctx.globalAlpha = Math.max(0, tr.life * 2);
+            ctx.beginPath(); ctx.arc(tr.x, tr.y, 7 * (tr.life / 0.25), 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+
+        // Spieler
+        const skinItem = SHOP_ITEMS.skins.find(s => s.id === save.equipped.skin) || SHOP_ITEMS.skins[0];
+        ctx.save();
+        ctx.translate(player.x + player.w/2, player.y + player.h/2);
+        ctx.rotate(player.angle);
+        ctx.fillStyle = skinItem.color;
+        if (playerMode === 'rider') {
+            ctx.beginPath(); ctx.roundRect(-18, -10, 36, 16, 6); ctx.fill();
+            ctx.fillStyle = '#0f172a';
+            ctx.beginPath(); ctx.arc(-11, 10, 8, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); ctx.arc(11, 10, 8, 0, Math.PI * 2); ctx.fill();
+        } else {
+            ctx.beginPath(); ctx.roundRect(-player.w/2, -player.h/2, player.w, player.h, playerMode === 'dash' ? 4 : 8); ctx.fill();
+            ctx.fillStyle = '#0f172a';
+            ctx.fillRect(player.facing > 0 ? 2 : -10, -8, 6, 6);
+        }
+        ctx.restore();
+
+        // Partikel
+        for (const p of particles) {
+            ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+            ctx.fillStyle = p.color;
+            ctx.fillRect(p.x, p.y, p.size, p.size);
+        }
+        ctx.globalAlpha = 1;
+
+        ctx.restore();
+    }
+
+    // =========================================================================
+    // UI & OVERLAYS
+    // =========================================================================
+    function showScreen(name) {
+        document.getElementById('hud').classList.toggle('hidden', name !== 'playing');
+        document.getElementById('menu-overlay').classList.toggle('hidden', name !== 'menu');
+        document.getElementById('victory-overlay').classList.toggle('hidden', name !== 'victory');
+        if (name === 'menu') renderMenu();
+    }
+
+    function updateHUD() {
+        document.getElementById('hud-level').textContent = isDailyParkour ? 'TÄGLICH' : (currentLevelIdx + 1);
+        document.getElementById('hud-deaths').textContent = totalDeaths;
+        document.getElementById('hud-cp-deaths').textContent = cpDeaths;
+        document.getElementById('hud-cp-deaths-wrap').classList.toggle('hidden', playerMode !== 'normal');
+        const modeMap = { normal: 'PARCOURS', rider: 'MOTORRAD', dash: 'DASH', ultradash: 'ULTRADASH' };
+        document.getElementById('hud-mode').textContent = modeMap[playerMode] || 'PARCOURS';
+    }
+
+    function renderMenu() {
+        document.getElementById('menu-stars').textContent = save.stars;
+        document.getElementById('menu-unlocked').textContent = save.unlockedLevel;
+        const grid = document.getElementById('level-grid');
+        grid.innerHTML = '';
+        for (let i = 1; i <= 120; i++) {
+            const unlocked = i <= save.unlockedLevel;
+            const btn = document.createElement('button');
+            btn.className = unlocked
+                ? 'btn-glow rounded-lg py-2 text-xs font-black bg-sky-500/20 border border-sky-400/40 text-sky-200 hover:bg-sky-500/40'
+                : 'rounded-lg py-2 text-xs font-bold bg-slate-800/70 border border-white/5 text-slate-500 cursor-not-allowed';
+            btn.textContent = unlocked ? i : '🔒';
+            if (unlocked) btn.addEventListener('click', () => { AudioSys.init(); loadLevel(i - 1, false); });
+            grid.appendChild(btn);
+        }
+    }
+
+    function renderShop() {
+        document.getElementById('shop-stars').textContent = save.stars;
+        const c = document.getElementById('shop-content');
+        const makeSection = (title, cat, items, equipKey) => `
+            <div>
+                <h3 class="text-xs font-black uppercase tracking-wider text-slate-400 mb-2">${title}</h3>
+                <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    ${items.map(it => {
+                        const owned = save.owned[cat].includes(it.id);
+                        const eq = save.equipped[equipKey] === it.id;
+                        return `<button data-cat="${cat}" data-id="${it.id}" data-cost="${it.cost}" data-eqkey="${equipKey}"
+                            class="shop-btn glass rounded-xl p-3 text-left border ${eq ? 'border-emerald-400 bg-emerald-500/15' : 'border-white/10'}">
+                            <div class="text-sm font-bold">${it.name}</div>
+                            <div class="text-xs mt-1 font-extrabold ${eq ? 'text-emerald-400' : (owned ? 'text-sky-300' : 'text-amber-300')}">
+                                ${eq ? '✓ Ausgerüstet' : (owned ? 'Ausrüsten' : `★ ${it.cost}`)}
+                            </div>
+                        </button>`;
+                    }).join('')}
+                </div>
+            </div>`;
+        c.innerHTML = makeSection('Skins', 'skins', SHOP_ITEMS.skins, 'skin') +
+                      makeSection('Spuren', 'trails', SHOP_ITEMS.trails, 'trail') +
+                      makeSection('Hintergründe', 'bgs', SHOP_ITEMS.bgs, 'bg');
+        c.querySelectorAll('.shop-btn').forEach(b => b.addEventListener('click', () => {
+            const { cat, id, cost, eqkey } = b.dataset;
+            if (save.owned[cat].includes(id)) {
+                save.equipped[eqkey] = id;
+            } else if (save.stars >= Number(cost)) {
+                save.stars -= Number(cost);
+                save.owned[cat].push(id);
+                save.equipped[eqkey] = id;
+                AudioSys.star();
+            } else {
+                showToast('Nicht genug Sterne!');
+                return;
+            }
+            persistSave(); renderShop(); renderMenu();
+        }));
+    }
+
+    function renderDaily() {
+        const list = getDailyChallenges();
+        const c = document.getElementById('daily-content');
+        c.innerHTML = list.map(ch => {
+            const done = ch.prog >= ch.goal;
+            const claimed = !!save.daily.claimed[ch.id];
+            const pct = Math.min(100, Math.round((ch.prog / ch.goal) * 100));
+            return `<div class="glass rounded-xl p-4">
+                <div class="flex justify-between items-center mb-1">
+                    <span class="font-bold text-sm">${ch.title}</span>
+                    <span class="text-xs font-black text-amber-300">+${ch.reward} ★</span>
+                </div>
+                <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden my-2">
+                    <div class="h-full bg-gradient-to-r from-pink-400 to-amber-300" style="width:${pct}%"></div>
+                </div>
+                <div class="flex justify-between items-center text-xs">
+                    <span class="text-slate-400">${Math.min(ch.prog, ch.goal)} / ${ch.goal}</span>
+                    ${claimed ? '<span class="text-emerald-400 font-bold">✓ Abgeholt</span>' :
+                      (done ? `<button data-claim="${ch.id}" data-rew="${ch.reward}" class="claim-btn rounded-lg px-3 py-1 bg-emerald-500 text-slate-950 font-black">Abholen</button>` : '<span class="text-slate-500">Offen</span>')}
+                </div>
+            </div>`;
+        }).join('');
+        c.querySelectorAll('.claim-btn').forEach(b => b.addEventListener('click', () => {
+            save.daily.claimed[b.dataset.claim] = true;
+            save.stars += Number(b.dataset.rew);
+            AudioSys.win(); persistSave(); renderDaily(); renderMenu();
+        }));
+    }
+
+    function renderStats() {
+        const c = document.getElementById('stats-content');
+        const st = save.stats;
+        const avgTime = st.levelsCompleted > 0 ? (st.totalPlayTime / st.levelsCompleted).toFixed(2) : '0.00';
+        const avgDeaths = st.levelsCompleted > 0 ? (st.totalDeaths / st.levelsCompleted).toFixed(1) : '0.0';
+        const totalMeters = Math.floor(st.totalDistance || 0);
+        const hazardNames = { spike: 'Stacheln', saw: 'Sägeblätter', laser: 'Laser', fall: 'Abgrund' };
+        const hazardEntries = Object.entries(st.deathsByHazard).sort((a, b) => b[1] - a[1]);
+        const topHazard = hazardEntries[0] && hazardEntries[0][1] > 0 ? hazardNames[hazardEntries[0][0]] : '–';
+        const modeNames = { normal: 'Parcours', rider: 'Motorrad', dash: 'Dash', ultradash: 'UltraDash' };
+        const lvlDeathEntries = Object.entries(st.deathsByLevel).sort((a, b) => Number(a[0]) - Number(b[0]));
+
+        c.innerHTML = `
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                <div class="glass rounded-xl p-3 text-center"><div class="text-2xl font-black text-rose-400">${st.totalDeaths}</div><div class="text-[11px] text-slate-400">Tode gesamt</div></div>
+                <div class="glass rounded-xl p-3 text-center"><div class="text-2xl font-black text-orange-400">${st.dailyParkourDeaths || 0}</div><div class="text-[11px] text-slate-400">Tode (Täglicher Parcours)</div></div>
+                <div class="glass rounded-xl p-3 text-center"><div class="text-2xl font-black text-emerald-400">${st.firstTryWins}</div><div class="text-[11px] text-slate-400">Echter 1. Versuch</div></div>
+                <div class="glass rounded-xl p-3 text-center"><div class="text-2xl font-black text-sky-400">${avgTime}s</div><div class="text-[11px] text-slate-400">Ø Dauer / Level</div></div>
+                <div class="glass rounded-xl p-3 text-center"><div class="text-2xl font-black text-amber-400">${avgDeaths}</div><div class="text-[11px] text-slate-400">Ø Tode / Level</div></div>
+                <div class="glass rounded-xl p-3 text-center"><div class="text-2xl font-black text-purple-300">${totalMeters}m</div><div class="text-[11px] text-slate-400">Gesamtstrecke</div></div>
+            </div>
+            <div class="glass rounded-xl p-4">
+                <div class="text-xs font-black uppercase tracking-wider text-slate-300 mb-2">Tode nach Hindernis (Tödlichstes: <span class="text-rose-400">${topHazard}</span>)</div>
+                <div class="grid grid-cols-2 gap-2 text-sm">
+                    ${hazardEntries.map(([k, v]) => `<div class="flex justify-between bg-white/5 rounded-lg px-3 py-1.5"><span>${hazardNames[k]}</span><span class="font-black text-rose-300">${v}</span></div>`).join('')}
+                </div>
+            </div>
+            <div class="glass rounded-xl p-4">
+                <div class="text-xs font-black uppercase tracking-wider text-slate-300 mb-2">Tode nach Modus</div>
+                <div class="grid grid-cols-2 gap-2 text-sm">
+                    ${Object.entries(st.deathsByMode).map(([k, v]) => `<div class="flex justify-between bg-white/5 rounded-lg px-3 py-1.5"><span>${modeNames[k]}</span><span class="font-black text-amber-300">${v}</span></div>`).join('')}
+                </div>
+            </div>
+            <div class="glass rounded-xl p-4">
+                <div class="text-xs font-black uppercase tracking-wider text-slate-300 mb-2">Gesamtstrecken-Tode pro Strecke (Level)</div>
+                ${lvlDeathEntries.length
+                    ? `<div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5 text-sm">${lvlDeathEntries.map(([lvl, v]) => `<div class="flex justify-between bg-white/5 rounded-lg px-3 py-1.5"><span>Level ${lvl}</span><span class="font-black text-rose-400">${v}</span></div>`).join('')}</div>`
+                    : '<div class="text-xs text-slate-400">Noch keine Tode verzeichnet.</div>'}
+            </div>
+        `;
+    }
+
+    function renderLeaderboard() {
+        const c = document.getElementById('leaderboard-content');
+        const entries = Object.entries(save.bestTimes).sort((a, b) => Number(a[0]) - Number(b[0]));
+        c.innerHTML = entries.length
+            ? entries.map(([lvl, time]) => `<div class="glass rounded-xl px-4 py-2 flex justify-between text-sm"><span class="font-bold">Level ${lvl}</span><span class="font-black text-sky-300">${time}s</span></div>`).join('')
+            : '<div class="text-sm text-slate-400 text-center py-6">Schließe Level ab, um deine Bestzeiten hier zu sehen!</div>';
+    }
+
+    // =========================================================================
+    // EVENT-LISTENER & RESIZE
+    // =========================================================================
+    function resize() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
+    window.addEventListener('resize', resize);
+
+    window.addEventListener('keydown', e => {
+        if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
+        if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = true;
+        if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = true;
+        if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
+            if (!keys.jumpHeld) keys.jump = true;
+            keys.jumpHeld = true;
+        }
+        if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') keys.dash = true;
+        if (e.code === 'KeyR' && gameState === 'playing') loadLevel(currentLevelIdx, false);
+    });
+    window.addEventListener('keyup', e => {
+        if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = false;
+        if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = false;
+        if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') keys.jumpHeld = false;
+    });
+
+    // Touch Controls
+    if ('ontouchstart' in window || navigator.maxTouchPoints > 0) {
+        document.getElementById('touch-controls').classList.remove('hidden');
+        const bind = (id, fnDown, fnUp) => {
+            const el = document.getElementById(id);
+            el.addEventListener('touchstart', e => { e.preventDefault(); AudioSys.init(); fnDown(); });
+            el.addEventListener('touchend', e => { e.preventDefault(); fnUp(); });
+        };
+        bind('t-left', () => keys.left = true, () => keys.left = false);
+        bind('t-right', () => keys.right = true, () => keys.right = false);
+        bind('t-jump', () => { keys.jump = true; keys.jumpHeld = true; }, () => keys.jumpHeld = false);
+        bind('t-dash', () => keys.dash = true, () => {});
+    }
+
+    // Buttons
+    document.getElementById('btn-start').addEventListener('click', () => { AudioSys.init(); loadLevel(save.unlockedLevel - 1, false); });
+    document.getElementById('btn-daily-parkour').addEventListener('click', () => { AudioSys.init(); loadDailyParkour(); });
+    document.getElementById('btn-reset').addEventListener('click', () => isDailyParkour ? loadDailyParkour() : loadLevel(currentLevelIdx, false));
+    document.getElementById('btn-menu').addEventListener('click', () => { gameState = 'menu'; showScreen('menu'); });
+    document.getElementById('btn-mute').addEventListener('click', e => { AudioSys.muted = !AudioSys.muted; e.target.textContent = AudioSys.muted ? '🔇' : '🔊'; });
+    document.getElementById('btn-replay-level').addEventListener('click', () => isDailyParkour ? loadDailyParkour() : loadLevel(currentLevelIdx, false));
+    document.getElementById('btn-next-level').addEventListener('click', () => isDailyParkour ? loadDailyParkour() : loadLevel(currentLevelIdx + 1, false));
+    document.getElementById('btn-victory-menu').addEventListener('click', () => { gameState = 'menu'; showScreen('menu'); });
+
+    document.getElementById('btn-shop').addEventListener('click', () => { renderShop(); document.getElementById('shop-overlay').classList.remove('hidden'); });
+    document.getElementById('btn-daily').addEventListener('click', () => { renderDaily(); document.getElementById('daily-overlay').classList.remove('hidden'); });
+    document.getElementById('btn-stats').addEventListener('click', () => { renderStats(); document.getElementById('stats-overlay').classList.remove('hidden'); });
+    document.getElementById('btn-leaderboard').addEventListener('click', () => { renderLeaderboard(); document.getElementById('leaderboard-overlay').classList.remove('hidden'); });
+
+    document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => {
+        document.getElementById(b.dataset.close).classList.add('hidden');
+    }));
+
+    // Main Loop
+    let lastTime = 0;
+    function loop(ts) {
+        const dt = Math.min(0.033, (ts - lastTime) / 1000 || 0.016);
+        lastTime = ts;
+        update(dt);
+        draw();
+        requestAnimationFrame(loop);
+    }
+
+    window.onload = () => {
+        resize();
+        renderMenu();
+        requestAnimationFrame(loop);
+    };
+})();
+</script>
+</body>
+</html>
